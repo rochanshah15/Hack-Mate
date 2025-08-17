@@ -16,6 +16,10 @@ class User(AbstractUser):
     location = models.CharField(max_length=100, blank=True)
     phone_number = models.CharField(max_length=15, blank=True)
     
+
+    # Profile Picture
+    profile_picture = models.ImageField(upload_to='users/profile_pictures/', blank=True, null=True)
+
     # Profile Links
     github_url = models.URLField(blank=True)
     linkedin_url = models.URLField(blank=True)

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Users, Sparkles, Filter, Search, SlidersHorizontal, Target, Zap } from 'lucide-react';
 import ParticipantCard from './ParticipantCard';
-import { mockParticipants } from '../../data/mockData';
+import { useEffect } from 'react';
+import { getAllParticipants, getBestMatches } from '../../api/matchingServices';
 
 const MatchingPage = () => {
   const [view, setView] = useState('matches');
@@ -11,9 +12,30 @@ const MatchingPage = () => {
   const [experienceFilter, setExperienceFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const [participants, setParticipants] = useState([]);
+  const [matches, setMatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const allSkills = Array.from(new Set(mockParticipants.flatMap(p => p.skills)));
-  
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      const [allRes, matchRes] = await Promise.all([
+        getAllParticipants(),
+        getBestMatches()
+      ]);
+      if (allRes.error || matchRes.error) {
+        setError(allRes.error || matchRes.error);
+      } else {
+        setParticipants(allRes.data);
+        setMatches(matchRes.data);
+      }
+      setLoading(false);
+    };
+    fetchData();
+  }, []);
+
+  const allSkills = Array.from(new Set(participants.flatMap(p => p.skills || [])));
   const experienceOptions = [
     { value: 'all', label: 'All Levels' },
     { value: 'beginner', label: 'Beginner' },
@@ -21,19 +43,37 @@ const MatchingPage = () => {
     { value: 'advanced', label: 'Advanced' }
   ];
 
-  const filteredParticipants = mockParticipants
-    .filter(participant => {
-      const matchesSearch = participant.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                           participant.bio.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesSkills = selectedSkills.length === 0 || 
-                           selectedSkills.some(skill => participant.skills.includes(skill));
-      const matchesExperience = experienceFilter === 'all' || participant.experience === experienceFilter;
-      const matchesLocation = !locationFilter || 
-                             participant.location.toLowerCase().includes(locationFilter.toLowerCase());
-      
-      return matchesSearch && matchesSkills && matchesExperience && matchesLocation;
-    })
-    .sort((a, b) => view === 'matches' ? b.compatibility - a.compatibility : 0);
+  const filterFn = participant => {
+    const matchesSearch = (participant.name || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSkills = selectedSkills.length === 0 || 
+      selectedSkills.some(skill => (participant.skills || []).includes(skill));
+    // Accept both experience_level and experience for compatibility
+    const exp = participant.experience_level || participant.experience;
+    const matchesExperience = experienceFilter === 'all' || exp === experienceFilter;
+    const matchesLocation = !locationFilter || 
+      (participant.location || '').toLowerCase().includes(locationFilter.toLowerCase());
+    return matchesSearch && matchesSkills && matchesExperience && matchesLocation;
+  };
+
+  // Always filter participants for 'all', and matches for 'matches'
+  const filteredParticipants = view === 'all'
+    ? [...participants, ...matches].filter(filterFn)  // Combine both participants and matches for 'all'
+    : matches.filter(filterFn);
+
+  // Remove duplicates in case same user appears in both participants and matches
+  const uniqueFilteredParticipants = view === 'all'
+    ? filteredParticipants.filter((participant, index, self) => 
+        index === self.findIndex(p => p.id === participant.id)
+      )
+    : filteredParticipants;
+
+  // For matches view, only show matches with compatibility >= 60%
+  const bestMatches = view === 'matches'
+    ? uniqueFilteredParticipants.filter(p => (p.compatibility || 0) >= 80)
+    : [];
+  const goodMatches = view === 'matches'
+    ? uniqueFilteredParticipants.filter(p => (p.compatibility || 0) >= 60 && (p.compatibility || 0) < 80)
+    : [];
 
   const handleSkillToggle = (skill) => {
     setSelectedSkills(prev => 
@@ -49,9 +89,6 @@ const MatchingPage = () => {
     setExperienceFilter('all');
     setLocationFilter('');
   };
-
-  const bestMatches = filteredParticipants.filter(p => p.compatibility >= 80);
-  const goodMatches = filteredParticipants.filter(p => p.compatibility >= 60 && p.compatibility < 80);
 
   return (
     <div className="space-y-6">
@@ -191,65 +228,99 @@ const MatchingPage = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="space-y-6"
         >
-          {bestMatches.length > 0 && (
-            <div>
-              <div className="flex items-center mb-4">
-                <Target className="w-6 h-6 text-green-500 mr-2" />
-                <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                  Perfect Matches ({bestMatches.length})
-                </h2>
-                <span className="ml-2 px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 text-xs rounded-full">
-                  80%+ Compatibility
-                </span>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                {bestMatches.map((participant, index) => (
-                  <motion.div
-                    key={participant.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                  >
-                    <ParticipantCard 
-                      participant={participant}
-                      onInvite={(p) => console.log('Invite:', p.name)}
-                      onMessage={(p) => console.log('Message:', p.name)}
-                    />
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {goodMatches.length > 0 && (
-            <div>
-              <div className="flex items-center mb-4">
-                <Zap className="w-6 h-6 text-blue-500 mr-2" />
-                <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                  Good Matches ({goodMatches.length})
-                </h2>
-                <span className="ml-2 px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 text-xs rounded-full">
-                  60%+ Compatibility
-                </span>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                {goodMatches.map((participant, index) => (
-                  <motion.div
-                    key={participant.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                  >
-                    <ParticipantCard 
-                      participant={participant}
-                      onInvite={(p) => console.log('Invite:', p.name)}
-                      onMessage={(p) => console.log('Message:', p.name)}
-                    />
-                  </motion.div>
-                ))}
-              </div>
+          {(bestMatches.length > 0 || goodMatches.length > 0) ? (
+            <>
+              {bestMatches.length > 0 && (
+                <div>
+                  <div className="flex items-center mb-4">
+                    <Target className="w-6 h-6 text-green-500 mr-2" />
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                      Perfect Matches ({bestMatches.length})
+                    </h2>
+                    <span className="ml-2 px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 text-xs rounded-full">
+                      80%+ Compatibility
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {bestMatches.map((participant, index) => (
+                      <motion.div
+                        key={participant.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.1 }}
+                      >
+                        <ParticipantCard 
+                          participant={{
+                            ...participant,
+                            experience: participant.experience_level || participant.experience,
+                            rating: participant.average_rating || participant.rating,
+                            github: participant.github_url || participant.github,
+                          }}
+                          onInvite={(p) => console.log('Invite:', p.name)}
+                          onMessage={(p) => console.log('Message:', p.name)}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {goodMatches.length > 0 && (
+                <div>
+                  <div className="flex items-center mb-4">
+                    <Zap className="w-6 h-6 text-blue-500 mr-2" />
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                      Good Matches ({goodMatches.length})
+                    </h2>
+                    <span className="ml-2 px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 text-xs rounded-full">
+                      60%+ Compatibility
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {goodMatches.map((participant, index) => (
+                      <motion.div
+                        key={participant.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.1 }}
+                      >
+                        <ParticipantCard 
+                          participant={{
+                            ...participant,
+                            experience: participant.experience_level || participant.experience,
+                            rating: participant.average_rating || participant.rating,
+                            github: participant.github_url || participant.github,
+                          }}
+                          onInvite={(p) => console.log('Invite:', p.name)}
+                          onMessage={(p) => console.log('Message:', p.name)}
+                        />
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+              {uniqueFilteredParticipants.map((participant, index) => (
+                <motion.div
+                  key={participant.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.1 }}
+                >
+                  <ParticipantCard 
+                    participant={{
+                      ...participant,
+                      experience: participant.experience_level || participant.experience,
+                      rating: participant.average_rating || participant.rating,
+                      github: participant.github_url || participant.github,
+                    }}
+                    onInvite={(p) => console.log('Invite:', p.name)}
+                    onMessage={(p) => console.log('Message:', p.name)}
+                  />
+                </motion.div>
+              ))}
             </div>
           )}
         </motion.div>
@@ -263,12 +334,12 @@ const MatchingPage = () => {
         >
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              All Participants ({filteredParticipants.length})
+              All Participants ({uniqueFilteredParticipants.length})
             </h2>
           </div>
           
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-            {filteredParticipants.map((participant, index) => (
+            {uniqueFilteredParticipants.map((participant, index) => (
               <motion.div
                 key={participant.id}
                 initial={{ opacity: 0, y: 20 }}
@@ -276,7 +347,12 @@ const MatchingPage = () => {
                 transition={{ delay: index * 0.1 }}
               >
                 <ParticipantCard 
-                  participant={participant}
+                  participant={{
+                    ...participant,
+                    experience: participant.experience_level || participant.experience,
+                    rating: participant.average_rating || participant.rating,
+                    github: participant.github_url || participant.github,
+                  }}
                   onInvite={(p) => console.log('Invite:', p.name)}
                   onMessage={(p) => console.log('Message:', p.name)}
                 />
@@ -286,7 +362,7 @@ const MatchingPage = () => {
         </motion.div>
       )}
 
-      {filteredParticipants.length === 0 && (
+      {uniqueFilteredParticipants.length === 0 && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

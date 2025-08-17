@@ -33,7 +33,7 @@ const ParticipantCard = ({ participant, onInvite, onMessage }) => {
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-start space-x-4">
             <img
-              src={participant.avatar}
+              src={participant.profile_picture || participant.avatar || 'https://ui-avatars.com/api/?name=' + participant.name}
               alt={participant.name}
               className="w-16 h-16 rounded-full object-cover ring-4 ring-white dark:ring-gray-800 shadow-sm"
             />
@@ -45,24 +45,48 @@ const ParticipantCard = ({ participant, onInvite, onMessage }) => {
                 <div className="flex items-center">
                   <Star className="w-4 h-4 text-yellow-400 fill-current" />
                   <span className="text-sm text-gray-600 dark:text-gray-400 ml-1">
-                    {participant.rating}
+                    {participant.rating || 0}
                   </span>
                 </div>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${experienceColors[participant.experience]}`}>
-                  {participant.experience}
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${experienceColors[participant.experience || 'beginner']}`}>
+                  {participant.experience || 'beginner'}
                 </span>
               </div>
               <div className="flex items-center text-sm text-gray-500 dark:text-gray-400 mt-1">
                 <MapPin className="w-4 h-4 mr-1" />
-                {participant.location}
+                {participant.location || 'Unknown'}
               </div>
+              {/* Mutual Hackathons */}
+              {participant.mutual_hackathons && participant.mutual_hackathons.length > 0 && (
+                <div className="mt-2 text-xs text-purple-600 dark:text-purple-400">
+                  Mutual Hackathons: {participant.mutual_hackathons.join(', ')}
+                </div>
+              )}
+              {/* Mutual Teammates */}
+              {participant.mutual_teammates && participant.mutual_teammates.length > 0 && (
+                <div className="mt-2">
+                  <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">Mutual Teammates:</span>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {participant.mutual_teammates.map(teammate => (
+                      <div key={teammate.id} className="flex items-center gap-1 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-full">
+                        <img
+                          src={teammate.profile_picture || 'https://ui-avatars.com/api/?name=' + teammate.name}
+                          alt={teammate.name}
+                          className="w-5 h-5 rounded-full object-cover border border-white dark:border-gray-800"
+                        />
+                        <span className="text-xs text-gray-800 dark:text-gray-200">{teammate.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className={`px-3 py-2 rounded-lg ${getCompatibilityBg(participant.compatibility)}`}>
+          <div className={`px-3 py-2 rounded-lg ${getCompatibilityBg(participant.compatibility || 0)}`}>
             <div className="text-center">
-              <div className={`text-lg font-bold ${getCompatibilityColor(participant.compatibility)}`}>
-                {participant.compatibility}%
+              <div className={`text-lg font-bold ${getCompatibilityColor(participant.compatibility || 0)}`}>
+                {participant.compatibility || 0}%
               </div>
               <div className="text-xs text-gray-600 dark:text-gray-400">
                 Match
@@ -72,49 +96,28 @@ const ParticipantCard = ({ participant, onInvite, onMessage }) => {
         </div>
 
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4 line-clamp-2">
-          {participant.bio}
+          {participant.bio || ''}
         </p>
 
         <div className="space-y-3 mb-4">
           <div>
             <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Skills</div>
             <div className="flex flex-wrap gap-1">
-              {participant.skills.slice(0, 4).map((skill) => (
+              {(participant.skills || []).slice(0, 4).map((skill) => (
                 <span
                   key={skill}
-                  className={`px-2 py-1 rounded text-xs font-medium ${participant.commonSkills.includes(skill)
-                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 ring-1 ring-blue-200 dark:ring-blue-800'
-                      : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
-                    }`}
+                  className={`px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300`}
                 >
                   {skill}
                 </span>
               ))}
-              {participant.skills.length > 4 && (
+              {participant.skills && participant.skills.length > 4 && (
                 <span className="px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
                   +{participant.skills.length - 4}
                 </span>
               )}
             </div>
           </div>
-
-          {participant.complementarySkills.length > 0 && (
-            <div>
-              <div className="text-xs font-medium text-green-600 dark:text-green-400 mb-2">
-                Complementary Skills
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {participant.complementarySkills.slice(0, 3).map((skill) => (
-                  <span
-                    key={skill}
-                    className="px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300"
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-between pt-4 border-t border-gray-200 dark:border-gray-700">

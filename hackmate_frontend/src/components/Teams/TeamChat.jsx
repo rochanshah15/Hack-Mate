@@ -1,12 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Send, Paperclip, Smile, MoreVertical } from 'lucide-react';
-import { mockMessages } from '../../data/mockData';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDistance } from 'date-fns';
 
 const TeamChat = () => {
-  const [messages, setMessages] = useState(mockMessages);
+  const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef(null);
